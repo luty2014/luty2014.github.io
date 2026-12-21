@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>火柴人飞刀</title>
+<style>
+  html,body{margin:0;height:100%;background:#14172a;display:flex;align-items:center;justify-content:center;
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden;}
+  #wrap{position:relative;}
+  canvas{background:#10131f;border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.55);display:block;touch-action:none;cursor:pointer;}
+  #hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);color:#cfe0ff;font-size:13px;
+    background:rgba(255,255,255,.08);padding:6px 16px;border-radius:20px;pointer-events:none;white-space:nowrap;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="960" height="600"></canvas>
+  <div id="hint">点击 / 空格 / 长按 投飞刀　·　别扎到已有的刀，也别扎到红色危险点</div>
+</div>
+<script>
+(function(){
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const CX = 480, CY = 250, R = 120;
+  const BOTTOM = Math.PI / 2;          // 木桩底部（投刀接触点）的屏幕角度
+  const HIT_THRESH = 0.17;             // 两把刀角度差小于此值即相撞
+  const HAZARD_THRESH = 0.19;
+  const FLIGHT_VY = -12;               // 飞刀上升速度
+
+  let state = 'start';                 // start | playing | over
+  let level = 1, score = 0;
+  let targetRot = 0, omega = 0.03;
+  let stuck = [];                      // [{rel}]
+  let hazard = null;                   // {rel}
+  let knivesLeft = 0;
+  let flying = null;                   // {x,y}
+  let throwCd = 0;
+  let banner = null;                   // {text,t}
+  let pendingNext = false;
+  const player = { x: CX, y: H - 46 };
+
+  // ---------- 工具 ----------
+  const TAU = Math.PI * 2;
+  function norm(a){ a %= TAU; if(a < 0) a += TAU; return a; }
+  function angDiff(a,b){ const d = Math.abs(norm(a) - norm(b)); return Math.min(d, TAU - d); }
+  function line(x1,y1,x2,y2){ ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); }
+  function circle(x,y,r){ ctx.beginPath(); ctx.arc(x,y,r,0,TAU); ctx.fill(); }
+
+  // ---------- 音效（可选，失败静默） ----------
+  let audioCtx = null;
+  function ac(){ if(!audioCtx){ try{ audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){} } return audioCtx; }
+  function beep(freq,dur,type){
+    const c = ac(); if(!c) return;
+    try{ const o = c.createOscillator(), g = c.createGain();
+      o.type = type||'square'; o.frequency.value = freq; g.gain.value = 0.04;
+      o.connect(g); g.connect(c.destination); o.start();
+      g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + dur); o.stop(c.currentTime + dur);
+    }catch(e){}
+  }
+  const playTick  = () => beep(880, 0.07, 'square');
+  const playBuzz  = () => beep(110, 0.4, 'sawtooth');
+  const playClear = () => { beep(660, 0.14); setTimeout(()=>beep(990,0.14), 110); };
+
+  // ---------- 关卡 ----------
+  function startLevel(L){
+    knivesLeft = Math.min(12, 4 + L);
+    omega = Math.min(0.13, 0.022 + L * 0.007);
+    hazard = (L >= 3) ? { rel: Math.random() * TAU } : null;
+    stuck = [];
+    targetRot = 0;
+  }
+  function startGame(){
+    level = 1; score = 0; pendingNext = false; banner = null;
+    startLevel(1); state = 'playing';
+  }
+  function levelClear(){
+    score += 50 * level;
+    banner = { text: '关卡 ' + level + ' 完成！', t: 80 };
+    pendingNext = true;
+    playClear();
+  }
+
+  // ---------- 投刀 ----------
+  function throwKnife(){
+    if(state !== 'playing' || flying || knivesLeft <= 0 || throwCd > 0) return;
+    flying = { x: CX, y: H - 110 };
+  }
+  function resolveHit(){
+    const relNew = norm(BOTTOM - targetRot);
+    if(hazard && angDiff(relNew, hazard.rel) < HAZARD_THRESH){ gameOver(); return; }
+    for(const s of stuck){
+      if(angDiff(relNew, s.rel) < HIT_THRESH){ gameOver(); return; }
+    }
+    stuck.push({ rel: relNew });
+    knivesLeft--; score += 10; playTick();
+    if(knivesLeft <= 0) levelClear();
+  }
+  function gameOver(){ state = 'over'; flying = null; playBuzz(); }
+
+  // ---------- 输入 ----------
+  function act(){
+    ac();                               // 用户手势中激活音频
+    if(state === 'start'){ startGame(); return; }
+    if(state === 'over'){ startGame(); return; }
+    throwKnife();
+  }
+  canvas.addEventListener('mousedown', e => { if(e.button === 0){ setMouse(e); act(); } });
+  canvas.addEventListener('mousemove', setMouse);
+  function setMouse(e){
+    const rect = canvas.getBoundingClientRect();
+    mouse.x = (e.clientX - rect.left) * (canvas.width / rect.width);
+    mouse.y = (e.clientY - rect.top) * (canvas.height / rect.height);
+  }
+  const mouse = { x: CX, y: H/2 };
+  window.addEventListener('keydown', e => {
+    if(e.key === ' ' || e.code === 'Space'){ e.preventDefault(); act(); }
+  });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('touchstart', e => { e.preventDefault(); if(e.touches[0]) setMouse(e.touches[0]); act(); }, {passive:false});
+
+  // ---------- 更新 ----------
+  function update(){
+    if(state !== 'playing') return;
+    targetRot = norm(targetRot + omega);
+
+    if(throwCd > 0) throwCd--;
+
+    if(flying){
+      flying.y += FLIGHT_VY;
+      if(flying.y <= CY + R){ resolveHit(); flying = null; throwCd = 6; }
+    }
+
+    if(banner){
+      banner.t--;
+      if(banner.t <= 0){
+        if(pendingNext){ pendingNext = false; level++; startLevel(level); }
+        banner = null;
+      }
+    }
+  }
+
+  // ---------- 绘制 ----------
+  function drawWheel(){
+    ctx.save();
+    ctx.translate(CX, CY); ctx.rotate(targetRot);
+    ctx.fillStyle = '#b5803f'; circle(0, 0, R);
+    ctx.fillStyle = '#a06d31'; circle(0, 0, R - 10);
+    ctx.strokeStyle = 'rgba(90,55,20,.5)'; ctx.lineWidth = 2;
+    for(let r = 22; r < R - 10; r += 14){ ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(70,40,15,.35)';
+    for(let i = 0; i < 12; i++){ const a = i/12*TAU;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a)*(R-6), Math.sin(a)*(R-6)); ctx.lineTo(Math.cos(a)*8, Math.sin(a)*8); ctx.stroke(); }
+    ctx.fillStyle = '#6b421d'; circle(0, 0, 12);
+    if(hazard){ ctx.save(); ctx.rotate(hazard.rel);
+      ctx.fillStyle = '#e23b3b'; circle(R - 2, 0, 13);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('!', R - 2, 0); ctx.restore(); }
+    for(const s of stuck){ ctx.save(); ctx.rotate(s.rel); drawKnifeRadial(); ctx.restore(); }
+    ctx.restore();
+  }
+  function drawKnifeRadial(){
+    ctx.fillStyle = '#c9ccd6'; ctx.strokeStyle = '#c9ccd6'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(R + 9, -5); ctx.lineTo(R - 8, 0); ctx.lineTo(R + 9, 5); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#7a4a1e'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(R + 9, 0); ctx.lineTo(R + 36, 0); ctx.stroke();
+  }
+  function drawKnifeUp(x, y, sc){
+    ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc);
+    ctx.fillStyle = '#c9ccd6'; ctx.beginPath();
+    ctx.moveTo(0, -26); ctx.lineTo(-5, -6); ctx.lineTo(5, -6); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#7a4a1e'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(0, 10); ctx.stroke();
+    ctx.restore();
+  }
+  function drawPlayer(){
+    const x = player.x, fy = H - 46;
+    ctx.strokeStyle = '#0a2540'; ctx.fillStyle = '#0a2540'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    line(x, fy, x - 12, fy - 26); line(x, fy, x + 12, fy - 26);
+    const hip = fy - 26, sh = hip - 34;
+    line(x, hip, x, sh);
+    circle(x, sh - 12, 10);
+    if(knivesLeft > 0 && !flying){
+      line(x, sh, x + 18, sh - 14);
+      ctx.save(); ctx.translate(x + 18, sh - 14); ctx.rotate(-0.5); drawKnifeUp(0, 0, 0.8); ctx.restore();
+    } else {
+      line(x, sh, x + 14, sh + 6);
+    }
+  }
+  function drawHUD(){
+    ctx.fillStyle = '#cfe0ff'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.font = 'bold 24px sans-serif'; ctx.fillText('分数：' + score, 22, 38);
+    ctx.textAlign = 'right'; ctx.fillText('关卡：' + level, W - 22, 38);
+    // 剩余飞刀
+    ctx.textAlign = 'center'; ctx.font = '18px sans-serif'; ctx.fillStyle = '#9fb3d9';
+    ctx.fillText('剩余飞刀：' + knivesLeft, CX, H - 78);
+    for(let i = 0; i < knivesLeft; i++){
+      drawKnifeUp(CX - (knivesLeft - 1) * 9 + i * 18, H - 64, 0.55);
+    }
+  }
+  function overlay(title, sub){
+    ctx.fillStyle = 'rgba(8,11,22,.66)'; ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = 'bold 50px sans-serif';
+    ctx.fillText(title, CX, CY - 20);
+    ctx.font = '22px sans-serif'; ctx.fillStyle = '#dbe6ff';
+    ctx.fillText(sub, CX, CY + 24);
+  }
+
+  function render(){
+    // 背景
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#1b2138'); g.addColorStop(1, '#0c0f1a');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // 地面
+    ctx.fillStyle = '#161b2c'; ctx.fillRect(0, H - 36, W, 36);
+
+    drawWheel();
+    if(flying) drawKnifeUp(flying.x, flying.y, 1);
+    drawPlayer();
+    drawHUD();
+
+    if(banner) overlay(banner.text, '准备进入下一关…');
+    if(state === 'start') overlay('火柴人飞刀', '点击 / 空格 投飞刀，把刀插满木桩');
+    if(state === 'over')  overlay('游戏结束', '本局得分：' + score + '　·　点击 / 空格 重来');
+  }
+
+  function loop(){ update(); render(); requestAnimationFrame(loop); }
+  loop();
+})();
+</script>
+
+<a href="index.html" style="position:fixed;left:12px;top:12px;z-index:99999;
+display:inline-block;padding:6px 12px;border-radius:99px;text-decoration:none;
+font:13px/1.5 -apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;
+color:#2f6f5b;background:rgba(255,255,255,.88);border:1px solid rgba(47,111,91,.28);
+backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)">← 合集</a>
+</body>
+</html>

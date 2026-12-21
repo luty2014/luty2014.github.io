@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>背包露营 · 小镇生存</title>
+<style>
+  :root{
+    --bg:#1f2a24; --panel:#26362d; --panel2:#2f4338; --cream:#f4ecd8;
+    --ink:#243029; --leaf:#7bb661; --leaf-d:#4f8a3d; --wood:#c08a4a;
+    --wood-d:#9a6a32; --sun:#f2c14e; --danger:#e06b5b; --water:#5aa9d6;
+    --line:#3c5343;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;}
+  body{
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    background:radial-gradient(1200px 800px at 70% -10%,#2c3f33,#1f2a24 60%);
+    color:var(--cream); -webkit-font-smoothing:antialiased;
+    display:flex; align-items:center; justify-content:center; min-height:100%;
+    padding:18px;
+  }
+  #app{
+    width:min(880px,100%); background:var(--panel);
+    border:1px solid var(--line); border-radius:18px; overflow:hidden;
+    box-shadow:0 20px 60px rgba(0,0,0,.45);
+  }
+  header{
+    display:flex; align-items:center; gap:12px; padding:16px 22px;
+    background:linear-gradient(90deg,var(--leaf-d),var(--leaf));
+    color:#10231a;
+  }
+  header .logo{font-size:26px;}
+  header h1{font-size:19px; margin:0; letter-spacing:1px;}
+  header .sub{font-size:12px; opacity:.75; margin-left:auto; font-weight:600;}
+  .screen{display:none; padding:22px;}
+  .screen.active{display:block; animation:fade .25s ease;}
+  @keyframes fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+  h2{margin:0 0 4px; font-size:20px;}
+  .muted{color:#bcd0c2; font-size:13px; margin:0 0 16px; line-height:1.5;}
+  .btn{
+    border:none; cursor:pointer; border-radius:12px; padding:12px 18px;
+    font-size:15px; font-weight:700; color:#10231a; background:var(--sun);
+    transition:transform .08s ease, filter .15s ease;
+  }
+  .btn:hover{filter:brightness(1.05);} .btn:active{transform:translateY(1px);}
+  .btn.leaf{background:var(--leaf);} .btn.wood{background:var(--wood); color:#1c1208;}
+  .btn.ghost{background:transparent; color:var(--cream); border:1px solid var(--line);}
+  .btn:disabled{opacity:.4; cursor:not-allowed;}
+  .row{display:flex; gap:10px; flex-wrap:wrap;}
+  .menu-grid{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:10px;}
+  .mode-card{
+    background:var(--panel2); border:1px solid var(--line); border-radius:16px;
+    padding:20px; cursor:pointer; transition:transform .12s ease, border-color .15s;
+  }
+  .mode-card:hover{transform:translateY(-4px); border-color:var(--leaf);}
+  .mode-card .ic{font-size:40px;} .mode-card h3{margin:10px 0 6px;}
+  .mode-card p{margin:0; font-size:13px; color:#bcd0c2; line-height:1.55;}
+
+  /* camping */
+  .pack-bar{display:flex; align-items:center; gap:10px; margin-bottom:14px; font-size:13px;}
+  .pack-bar .cap{flex:1; height:10px; background:#1b261f; border-radius:6px; overflow:hidden;}
+  .pack-bar .cap>i{display:block; height:100%; width:0; background:linear-gradient(90deg,var(--leaf),var(--sun));}
+  .grid{display:grid; grid-template-columns:repeat(3,1fr); gap:12px;}
+  .item{
+    background:var(--panel2); border:1px solid var(--line); border-radius:14px;
+    padding:14px; cursor:pointer; position:relative; transition:.12s;
+  }
+  .item:hover{border-color:var(--leaf);}
+  .item.picked{border-color:var(--sun); background:#33462f;}
+  .item .em{font-size:30px;} .item .nm{font-weight:700; margin:6px 0 2px;}
+  .item .wt{font-size:11px; color:#9fb6a8;} .item .ds{font-size:12px; color:#bcd0c2; margin-top:6px; line-height:1.4; min-height:34px;}
+  .item .chk{position:absolute; top:10px; right:10px; font-size:18px; color:var(--sun);}
+  .tag{display:inline-block; font-size:10px; padding:2px 6px; border-radius:6px; background:#1b261f; color:#9fb6a8; margin-top:6px;}
+
+  /* town map */
+  .stat-strip{display:flex; gap:10px; margin-bottom:14px; flex-wrap:wrap;}
+  .stat{background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:8px 12px; min-width:84px;}
+  .stat .k{font-size:11px; color:#9fb6a8;}
+  .stat .v{font-size:18px; font-weight:800;}
+  .bar{height:7px; background:#1b261f; border-radius:5px; margin-top:5px; overflow:hidden;}
+  .bar>i{display:block; height:100%;}
+  .map{position:relative; height:340px; background:
+      radial-gradient(420px 300px at 50% 50%, #36503f, #243329);
+      border:1px solid var(--line); border-radius:16px; overflow:hidden; margin-bottom:14px;}
+  .map .road{position:absolute; background:rgba(244,236,216,.10);}
+  .bldg{position:absolute; transform:translate(-50%,-50%); width:104px; text-align:center;
+      cursor:pointer; user-select:none;}
+  .bldg .dot{width:54px; height:54px; margin:0 auto 4px; border-radius:14px;
+      background:var(--panel2); border:2px solid var(--line); display:flex; align-items:center; justify-content:center; font-size:26px; transition:.12s;}
+  .bldg .nm{font-size:12px; font-weight:700; color:var(--cream);}
+  .bldg.here .dot{border-color:var(--sun); background:#3a5232; box-shadow:0 0 0 4px rgba(242,193,78,.25);}
+  .bldg .pin{font-size:10px; color:var(--sun);}
+  .shop{background:var(--panel2); border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:12px;}
+  .shop h3{margin:0 0 10px; font-size:16px;}
+  .goods{display:grid; grid-template-columns:repeat(2,1fr); gap:10px;}
+  .good{display:flex; align-items:center; gap:10px; background:#1f2c24; border:1px solid var(--line); border-radius:10px; padding:8px 10px;}
+  .good .em{font-size:22px;} .good .info{flex:1;} .good .gn{font-size:13px; font-weight:700;}
+  .good .gp{font-size:11px; color:#9fb6a8;}
+  .good button{padding:6px 10px; font-size:12px; border-radius:8px; border:none; background:var(--leaf); color:#10231a; font-weight:700; cursor:pointer;}
+  .good button:disabled{opacity:.35; cursor:not-allowed;}
+  .log{background:#1a241e; border:1px solid var(--line); border-radius:12px; padding:12px; height:140px; overflow:auto; font-size:13px; line-height:1.6;}
+  .log p{margin:0 0 6px;} .log .day{color:var(--sun); font-weight:700;}
+  .log .bad{color:var(--danger);} .log .good{color:var(--leaf);}
+  .center-actions{display:flex; gap:10px; margin-top:8px; flex-wrap:wrap;}
+
+  .result{background:var(--panel2); border:1px solid var(--line); border-radius:16px; padding:20px;}
+  .result h2{margin-bottom:10px;} .result .big{font-size:34px; font-weight:800; color:var(--sun);}
+  .result ul{padding-left:18px; line-height:1.7; font-size:14px;}
+  .result .hint{background:#1f2c24; border-left:3px solid var(--sun); padding:10px 12px; border-radius:8px; font-size:13px; margin-top:10px; line-height:1.55;}
+  .footer-note{font-size:11px; color:#7f968a; margin-top:14px; text-align:center;}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <span class="logo">🧭</span>
+    <h1>背包露营 · 小镇生存</h1>
+    <span class="sub">Nook 出品 · 单文件可玩</span>
+  </header>
+
+  <!-- 主菜单 -->
+  <section id="menu" class="screen active">
+    <h2>选择你的冒险</h2>
+    <p class="muted">两个模式，一套操作。带提示、会翻车、能复盘——自己试玩最清楚。</p>
+    <div class="menu-grid">
+      <div class="mode-card" onclick="startCamping()">
+        <div class="ic">🎒</div>
+        <h3>模式一 · 露营背包</h3>
+        <p>整理背包去露营。选你喜欢的装备（水杯、帐篷、食物……），背包有容量上限。夜里会遇到天气和意外，带对了才舒服。</p>
+      </div>
+      <div class="mode-card" onclick="startTown()">
+        <div class="ic">🏘️</div>
+        <h3>模式二 · 小镇生存</h3>
+        <p>你手里有 100 元，一张小镇地图。肉铺、菜市场、超市、旅馆、营地随你走。吃饱、保命、活下去，看你能撑几天。</p>
+      </div>
+    </div>
+    <p class="footer-note">提示：游戏进度不保存，关掉重开即可。难度会随天数/选择悄悄变高。</p>
+  </section>
+
+  <!-- 露营模式 -->
+  <section id="camp" class="screen">
+    <h2>🎒 整理背包</h2>
+    <p class="muted">点物品放进背包。背包容量有限（重量上限 <b id="capMax">20</b>），太重会走不动。选好后出发露营。</p>
+    <div class="pack-bar">
+      <span>已装重量</span>
+      <span class="cap"><i id="capFill"></i></span>
+      <span id="capTxt">0 / 20</span>
+    </div>
+    <div id="itemGrid" class="grid"></div>
+    <div class="row" style="margin-top:16px;">
+      <button class="btn leaf" onclick="goCamping()">出发露营 🔥</button>
+      <button class="btn ghost" onclick="backMenu()">返回菜单</button>
+    </div>
+  </section>
+
+  <!-- 露营结果 -->
+  <section id="campResult" class="screen">
+    <div id="campResultBody"></div>
+    <div class="row" style="margin-top:16px;">
+      <button class="btn leaf" onclick="startCamping()">再整一次</button>
+      <button class="btn ghost" onclick="backMenu()">返回菜单</button>
+    </div>
+  </section>
+
+  <!-- 小镇模式 -->
+  <section id="town" class="screen">
+    <h2>🏘️ 小镇生存</h2>
+    <p class="muted">你有 100 元。点地图上的建筑去逛，买吃的、回血、睡觉推进天数。撑得越久越好。</p>
+    <div class="stat-strip" id="townStats"></div>
+    <div class="map" id="townMap"></div>
+    <div id="shopArea"></div>
+    <div class="center-actions">
+      <button class="btn wood" onclick="sleepAtLocation()">😴 在这里睡觉（推进一天）</button>
+      <button class="btn ghost" onclick="backMenu()">返回菜单</button>
+    </div>
+    <h3 style="margin:16px 0 6px; font-size:15px;">📜 日志</h3>
+    <div class="log" id="townLog"></div>
+  </section>
+
+  <!-- 小镇结算 -->
+  <section id="townOver" class="screen">
+    <div id="townOverBody"></div>
+    <div class="row" style="margin-top:16px;">
+      <button class="btn wood" onclick="startTown()">再来一局</button>
+      <button class="btn ghost" onclick="backMenu()">返回菜单</button>
+    </div>
+  </section>
+</div>
+
+<script>
+/* ---------- 路由 ---------- */
+function show(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  window.scrollTo(0,0);
+}
+function backMenu(){ show('menu'); }
+
+/* ---------- 露营数据 ---------- */
+const CAMP_CAP=20;
+const CAMP_ITEMS=[
+  {id:'cup',  em:'🥤', nm:'水杯',   wt:2, ds:'装水喝，夜里不口渴', tag:'基础'},
+  {id:'tent', em:'⛺', nm:'帐篷',   wt:6, ds:'遮风挡雨，夜里保暖', tag:'保暖'},
+  {id:'bag',  em:'🛌', nm:'睡袋',   wt:4, ds:'保暖神器，冷夜不抖', tag:'保暖'},
+  {id:'light',em:'🔦', nm:'手电筒', wt:2, ds:'夜里照明，能探路', tag:'探索'},
+  {id:'match',em:'🔥', nm:'火柴',   wt:1, ds:'生火取暖、烧水', tag:'火'},
+  {id:'food', em:'🥫', nm:'罐头',   wt:3, ds:'充饥，吃饱才有力气', tag:'食物'},
+  {id:'meat', em:'🍖', nm:'肉干',   wt:2, ds:'顶饱，饿急了救星', tag:'食物'},
+  {id:'rain', em:'🧥', nm:'雨衣',   wt:3, ds:'下雨不淋湿', tag:'防雨'},
+  {id:'med',  em:'💊', nm:'急救包', wt:2, ds:'受伤/生病能回血', tag:'医疗'},
+  {id:'cam',  em:'📷', nm:'相机',   wt:3, ds:'拍照，露营更有趣', tag:'乐趣'},
+  {id:'guitar',em:'🎸',nm:'吉他',   wt:4, ds:'弹唱，心情+', tag:'乐趣'},
+  {id:'book', em:'📖', nm:'书',     wt:1, ds:'安静读会儿，惬意', tag:'乐趣'},
+];
+let campPicked=new Set();
+
+function startCamping(){
+  campPicked=new Set();
+  document.getElementById('capMax').textContent=CAMP_CAP;
+  renderCampItems();
+  updateCap();
+  show('camp');
+}
+function renderCampItems(){
+  const g=document.getElementById('itemGrid'); g.innerHTML='';
+  CAMP_ITEMS.forEach(it=>{
+    const el=document.createElement('div');
+    el.className='item'+(campPicked.has(it.id)?' picked':'');
+    el.onclick=()=>toggleItem(it);
+    el.innerHTML=`<div class="chk">${campPicked.has(it.id)?'✔':''}</div>
+      <div class="em">${it.em}</div><div class="nm">${it.nm}</div>
+      <div class="wt">重量 ${it.wt}</div>
+      <div class="ds">${it.ds}</div>
+      <span class="tag">${it.tag}</span>`;
+    g.appendChild(el);
+  });
+}
+function campWeight(){let w=0;campPicked.forEach(id=>{w+=CAMP_ITEMS.find(i=>i.id===id).wt;});return w;}
+function updateCap(){
+  const w=campWeight();
+  document.getElementById('capFill').style.width=Math.min(100,w/CAMP_CAP*100)+'%';
+  document.getElementById('capTxt').textContent=w+' / '+CAMP_CAP;
+}
+function toggleItem(it){
+  if(campPicked.has(it.id)){campPicked.delete(it.id);}
+  else{
+    if(campWeight()+it.wt>CAMP_CAP){ flash('背包装不下了，先取出点东西'); return; }
+    campPicked.add(it.id);
+  }
+  renderCampItems(); updateCap();
+}
+function flash(msg){ /* 轻提示，借 muted 行临时显示 */
+  const m=document.querySelector('#camp .muted');
+  const old=m.innerHTML; m.innerHTML='<span style="color:var(--danger)">⚠️ '+msg+'</span>';
+  setTimeout(()=>m.innerHTML=old,1600);
+}
+
+/* 露营夜模拟：天气+事件，依据携带物品给出结果 */
+function goCamping(){
+  const P=campPicked;
+  const has=id=>P.has(id);
+  const weather=Math.random();
+  let wname,wdesc;
+  if(weather<0.4){wname='🌙 晴朗夜';wdesc='星星满天，微风。';}
+  else if(weather<0.75){wname='🌧️ 雨夜';wdesc='半夜下起雨，地面湿冷。';}
+  else {wname='❄️ 寒夜';wdesc='气温骤降，呼出的白气都看得见。';}
+
+  let warmth=0, fed=0, dry=1, lit=0, fun=0, hurt=0;
+  if(has('tent'))warmth+=2; if(has('bag'))warmth+=2; if(has('match'))warmth+=1;
+  if(has('food'))fed+=2; if(has('meat'))fed+=2;
+  if(wname.includes('雨')&&!has('rain'))dry=0;
+  if(has('light')||has('match'))lit=1;
+  if(has('cam'))fun+=1; if(has('guitar'))fun+=1; if(has('book'))fun+=1; if(has('cup'))fun+=0.5;
+
+  // 意外事件
+  const evt=Math.random();
+  let evMsg='';
+  if(evt<0.25){ evMsg='夜里你被树枝划伤了。'; if(has('med'))hurt=-1; else hurt=2; }
+  else if(evt<0.5){ evMsg='饿醒时发现带了吃的，美美加餐。'; if(fed>0)fed+=1; }
+  else if(evt<0.75){ evMsg='附近有奇怪的动静，手电一照是只小狐狸。'; if(lit)fun+=1; }
+  else { evMsg='一切平静，只有风声。'; }
+
+  let score=0; const good=[], bad=[], hints=[];
+  if(warmth>=3) good.push('夜里很暖和，睡得香。'), score+=25;
+  else if(warmth>0) good.push('勉强保暖，但有点发抖。'), score+=10;
+  else { bad.push('冷得睡不着，第二天头晕。'); score-=15; if(!has('tent')&&!has('bag'))hints.push('下次带个帐篷或睡袋，寒夜能保命。'); }
+
+  if(dry) good.push('身上干爽，没被淋湿。'), score+=10;
+  else { bad.push('被雨淋透，又冷又潮。'); score-=15; hints.push('雨夜记得带雨衣。'); }
+
+  if(fed>=3) good.push('肚子饱饱，体力充沛。'), score+=20;
+  else if(fed>0) good.push('不算太饿。'), score+=8;
+  else { bad.push('饿到没力气收帐篷。'); score-=15; hints.push('露营一定要带食物（罐头/肉干）。'); }
+
+  if(lit) good.push('夜里能看清四周，安心。'), score+=8;
+  else { bad.push('一片漆黑，啥也看不见。'); hints.push('带手电筒或火柴，夜里不慌。'); }
+
+  if(has('med')&&hurt<0){ good.push('急救包派上用场，伤口处理好。'); score+=10; }
+  else if(hurt>0){ bad.push('伤口没处理，有点感染。'); score-=10; hints.push('带个急救包，意外时回血。'); }
+
+  if(fun>=2) good.push('露营很有意思，舍不得走。'), score+=15;
+  else if(fun>0) good.push('还算惬意。'), score+=6;
+  else { bad.push('有点无聊，光顾着发呆。'); hints.push('带相机/吉他/书，乐趣拉满。'); }
+
+  score=Math.max(0,Math.round(score));
+
+  let verdict;
+  if(score>=80) verdict='🌟 完美露营！装备齐全，体验拉满。';
+  else if(score>=55) verdict='😊 不错的露营，小有遗憾。';
+  else if(score>=30) verdict='😐 勉强算露营了一回。';
+  else verdict='😣 这哪是露营，是受罪。';
+
+  const html=`
+    <div class="result">
+      <h2>${verdict}</h2>
+      <div>综合评分 <span class="big">${score}</span> / 100</div>
+      <p class="muted" style="margin:10px 0 6px;">${wname} —— ${wdesc} ${evMsg}</p>
+      ${good.length?('<p class="muted" style="color:var(--leaf);margin:6px 0 0;">✔ 做得好的：</p><ul>'+good.map(g=>'<li>'+g+'</li>').join('')+'</ul>'):''}
+      ${bad.length?('<p class="muted" style="color:var(--danger);margin:10px 0 0;">✘ 翻车点：</p><ul>'+bad.map(b=>'<li>'+b+'</li>').join('')+'</ul>'):''}
+      ${hints.length?('<div class="hint">💡 <b>下次提示：</b>'+hints.join('；')+'</div>'):'<div class="hint">💡 已经很稳了，试试背更重的装备挑战极限？</div>'}
+      <p class="muted" style="margin-top:12px;">你带了：${P.size?CAMP_ITEMS.filter(i=>P.has(i.id)).map(i=>i.em+i.nm).join('、'):'空背包（勇者）'}</p>
+    </div>`;
+  document.getElementById('campResultBody').innerHTML=html;
+  show('campResult');
+}
+
+/* ---------- 小镇生存 ---------- */
+const LOC=[
+  {id:'center', nm:'镇中心', em:'🏛️', x:50, y:50, pin:'你在这里出发'},
+  {id:'butcher',nm:'肉铺',   em:'🥩', x:18, y:22},
+  {id:'market', nm:'菜市场', em:'🥬', x:82, y:22},
+  {id:'shop',   nm:'超市',   em:'🛒', x:18, y:78},
+  {id:'inn',    nm:'旅馆',   em:'🛏️', x:82, y:78},
+  {id:'camp',   nm:'营地',   em:'⛺', x:50, y:13},
+];
+const GOODS={
+  butcher:{ meat:{em:'🥩',nm:'鲜肉',price:18,full:35,hp:0,  ds:'顶饱，但偏腻'} },
+  market:{ veg:{em:'🥬',nm:'蔬菜',price:8, full:18,hp:6,  ds:'便宜又健康'},
+           water:{em:'💧',nm:'清水',price:3, full:8, hp:2,  ds:'解渴必备'} },
+  shop:{   snack:{em:'🍫',nm:'零食',price:6, full:12,hp:0,  ds:'随手充饥'},
+           water:{em:'💧',nm:'清水',price:3, full:8, hp:2,  ds:'解渴必备'},
+           med:{em:'💊',nm:'药品',price:15,full:0, hp:30, ds:'生病时回血'} },
+  inn:{    room:{em:'🛏️',nm:'住宿',price:12,full:0, hp:8,  ds:'睡得安稳，回血'} },
+};
+let T=null;
+function startTown(){
+  T={money:100, full:80, hp:100, day:1, loc:'center', inv:{}, over:false};
+  renderTownStats();
+  renderMap();
+  renderShop();
+  document.getElementById('townLog').innerHTML='';
+  log('day','第 1 天 · 你揣着 100 元站在镇中心，得想办法活下去。');
+  show('town');
+}
+function locName(id){return LOC.find(l=>l.id===id).nm;}
+function renderTownStats(){
+  const s=document.getElementById('townStats');
+  s.innerHTML=`
+    <div class="stat"><div class="k">💰 金钱</div><div class="v">¥${T.money}</div></div>
+    <div class="stat"><div class="k">🍞 饱食度</div><div class="v">${T.full}</div>
+      <div class="bar"><i style="width:${T.full}%;background:var(--sun)"></i></div></div>
+    <div class="stat"><div class="k">❤️ 健康</div><div class="v">${T.hp}</div>
+      <div class="bar"><i style="width:${T.hp}%;background:var(--danger)"></i></div></div>
+    <div class="stat"><div class="k">📅 天数</div><div class="v">${T.day}</div></div>
+    <div class="stat"><div class="k">🎒 背包</div><div class="v" style="font-size:13px">${invText()}</div></div>`;
+}
+function invText(){
+  const k=Object.keys(T.inv).filter(k=>T.inv[k]>0);
+  if(!k.length) return '空';
+  const map={meat:'🥩',veg:'🥬',water:'💧',snack:'🍫',med:'💊'};
+  return k.map(k=>map[k]+T.inv[k]).join(' ');
+}
+function renderMap(){
+  const m=document.getElementById('townMap');
+  // 道路：从中心连到各点
+  let roads='';
+  LOC.filter(l=>l.id!=='center').forEach(l=>{
+    roads+=`<div class="road" style="left:50%;top:50%;width:${Math.abs(l.x-50)}%;height:2px;
+      transform:translate(0,-1px) rotate(${Math.atan2((l.y-50),(l.x-50))*180/Math.PI}deg);
+      transform-origin:left center;"></div>`;
+  });
+  let b='';
+  LOC.forEach(l=>{
+    const here=l.id===T.loc;
+    b+=`<div class="bldg ${here?'here':''}" style="left:${l.x}%;top:${l.y}%" onclick="gotoLoc('${l.id}')">
+        <div class="dot">${l.em}</div><div class="nm">${l.nm}</div>
+        ${here?'<div class="pin">● 当前</div>':''}</div>`;
+  });
+  m.innerHTML=roads+b;
+}
+function gotoLoc(id){
+  if(T.over) return;
+  if(id===T.loc){ return; }
+  T.loc=id;
+  renderMap(); renderShop();
+  if(id!=='center') log('',`你走到【${locName(id)}】。`);
+}
+function renderShop(){
+  const a=document.getElementById('shopArea');
+  if(T.loc==='center'){ a.innerHTML='<div class="shop"><h3>🏛️ 镇中心</h3><p class="muted" style="margin:0">这是小镇的十字路口，往四周走有肉铺、菜市场、超市、旅馆和营地。点地图上的建筑去逛逛吧。</p></div>'; return; }
+  if(T.loc==='camp'){ a.innerHTML='<div class="shop"><h3>⛺ 营地</h3><p class="muted" style="margin:0">这里能免费过夜，但露天受凉，每晚健康 -8。点下方「在这里睡觉」即可。想回血就去旅馆开房。</p></div>'; return; }
+  const goods=GOODS[T.loc]; if(!goods){a.innerHTML='';return;}
+  let rows='';
+  Object.entries(goods).forEach(([gid,g])=>{
+    const can = T.money>=g.price;
+    const label = g.price===0?'免费':('¥'+g.price);
+    rows+=`<div class="good"><div class="em">${g.em}</div>
+      <div class="info"><div class="gn">${g.nm}</div><div class="gp">${g.ds} · ${label}</div></div>
+      <button ${can?'':'disabled'} onclick="buy('${gid}')">${g.price===0?'休息':'购买'}</button></div>`;
+  });
+  // 食用/使用背包
+  const invBtns=Object.keys(T.inv).filter(k=>T.inv[k]>0).map(k=>{
+    const map={meat:['🥩','鲜肉'],veg:['🥬','蔬菜'],water:['💧','清水'],snack:['🍫','零食'],med:['💊','药品']};
+    const isMed=k==='med';
+    return `<button class="btn ghost" style="font-size:13px;" onclick="useItem('${k}')">${isMed?'用'+map[k][0]+'回血':'吃'+map[k][0]+map[k][1]}</button>`;
+  }).join('');
+  a.innerHTML=`<div class="shop"><h3>${LOC.find(l=>l.id===T.loc).em} ${locName(T.loc)}</h3>
+    <div class="goods">${rows}</div>
+    ${invBtns?('<div style="margin-top:12px;"><b style="font-size:13px;">🎒 使用背包：</b><div class="row" style="margin-top:6px;">'+invBtns+'</div></div>'):''}
+  </div>`;
+}
+function buy(gid){
+  const g=GOODS[T.loc] && GOODS[T.loc][gid];
+  if(!g) return;
+  if(T.money<g.price) return;
+  if(g.price>0){ T.money-=g.price; }
+  if(gid==='room'){ /* 旅馆住宿：直接回血，不进背包 */
+    T.hp=Math.min(100,T.hp+g.hp); log('',`在旅馆睡了一晚，花 ¥12，健康 +8。`);
+  } else if(gid==='free'){ /* 营地：不在这里买，是睡觉动作，见 sleepAtLocation */ }
+  else { T.inv[gid]=(T.inv[gid]||0)+1; log('',`买了 ${g.nm}，花 ¥${g.price}。`); }
+  renderTownStats(); renderShop();
+}
+function useItem(k){
+  if(!T.inv[k]||T.inv[k]<=0) return;
+  const map={meat:{em:'🥩',full:35},veg:{em:'🥬',full:18,hp:6},water:{em:'💧',full:8,hp:2},snack:{em:'🍫',full:12},med:{em:'💊',hp:30}};
+  const eff=map[k]; T.inv[k]--;
+  if(eff.full) T.full=Math.min(100,T.full+eff.full);
+  if(eff.hp) T.hp=Math.min(100,T.hp+eff.hp);
+  log('good',`${k==='med'?'用了药品，健康':'吃了东西，饱食'}${eff.hp&&!eff.full?' +'+eff.hp:(eff.full?' +'+eff.full:'')}。`);
+  renderTownStats(); renderShop();
+}
+function sleepAtLocation(){
+  if(T.over) return;
+  // 每日消耗
+  const drain=25;
+  let nf=T.full-drain;
+  if(nf<0){ T.hp+=nf; T.full=0; log('bad',`饿着肚子睡觉，健康 -${-nf}。`); }
+  else { T.full=nf; }
+  // 地点健康影响
+  if(T.loc==='inn'){ /* 已在买住宿时回血，这里不再扣 */ }
+  else if(T.loc==='camp'){ T.hp=Math.min(100,T.hp-8); log('bad',`在营地野营，受凉了，健康 -8。`); }
+  else if(T.loc==='center'){ T.hp=Math.min(100,T.hp-3); log('bad',`在镇中心长椅上凑合一晚，健康 -3。`); }
+  T.hp=Math.max(0,T.hp);
+
+  if(T.hp<=0){ return gameOver(); }
+
+  T.day++;
+  // 随机事件
+  randomEvent();
+
+  if(T.hp<=0){ return gameOver(); }
+
+  // 里程碑
+  if(T.day===7){ log('day','🎉 第 7 天！你已经在小镇站稳脚跟了，继续撑下去刷新纪录吧。'); }
+
+  log('day',`第 ${T.day} 天 · 醒来。金钱 ¥${T.money}，饱食 ${T.full}，健康 ${T.hp}。`);
+  renderTownStats(); renderShop(); renderMap();
+}
+function randomEvent(){
+  const r=Math.random();
+  if(r<0.18){ const f=Math.floor(Math.random()*15)+5; T.money+=f; log('good',`路边捡到 ¥${f}，运气不错。`); }
+  else if(r<0.34){ T.hp=Math.max(0,T.hp-12); log('bad',`着了凉感冒了，健康 -12（用药品可回血）。`); }
+  else if(r<0.5){ const p=Math.floor(Math.random()*6)+4; T.money=Math.max(0,T.money-p); log('bad',`今天物价小涨，多花了 ¥${p}。`); }
+  else if(r<0.62){ const g=Math.floor(Math.random()*10)+6; T.full=Math.min(100,T.full+g); log('good',`好心人分了你点吃的，饱食 +${g}。`); }
+  // 其余为平静日
+}
+function log(cls,msg){
+  const box=document.getElementById('townLog');
+  const p=document.createElement('p');
+  if(cls==='day')p.className='day'; else if(cls==='bad')p.className='bad'; else if(cls==='good')p.className='good';
+  p.textContent=msg; box.appendChild(p); box.scrollTop=box.scrollHeight;
+}
+function gameOver(){
+  T.over=true;
+  const days=T.day;
+  const score=days*100 + T.hp*0 + T.money; // 主要看天数
+  let v = days>=7 ? '🏆 你成了小镇活地图！' : days>=3 ? '😅 撑了一阵子，还行。' : '💀 第一天就倒下了……';
+  const tips = days<3 ? '前三天最难的其实是「别饿死」：菜市场的蔬菜和清水最便宜，先把饱食度稳住。'
+                      : days<7 ? '撑过前期了！注意健康值，旅馆虽贵但能回血，生病及时用药品。'
+                               : '已经很稳。继续攒钱、控健康，挑战 14 天、30 天吧。';
+  document.getElementById('townOverBody').innerHTML=`
+    <div class="result">
+      <h2>${v}</h2>
+      <div>你在小镇活了 <span class="big">${days}</span> 天</div>
+      <p class="muted" style="margin:10px 0 0;">最终金钱 ¥${T.money} · 剩余健康 ${T.hp}</p>
+      <div class="hint">💡 ${tips}</div>
+      <p class="muted" style="margin-top:12px;">评分（天数×100）= <b>${score}</b>。再来一局，看能不能破纪录。</p>
+    </div>`;
+  show('townOver');
+}
+</script>
+
+<a href="index.html" style="position:fixed;left:12px;top:12px;z-index:99999;
+display:inline-block;padding:6px 12px;border-radius:99px;text-decoration:none;
+font:13px/1.5 -apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;
+color:#2f6f5b;background:rgba(255,255,255,.88);border:1px solid rgba(47,111,91,.28);
+backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)">← 合集</a>
+</body>
+</html>

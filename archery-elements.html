@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>火柴人射箭 · 五行元素</title>
+<style>
+  html,body{margin:0;height:100%;background:#14172a;display:flex;align-items:center;justify-content:center;
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden;
+    -webkit-user-select:none;user-select:none;}
+  #wrap{position:relative;display:flex;flex-direction:column;align-items:center;gap:10px;}
+  canvas{background:#bfe3ff;border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.55);display:block;touch-action:none;cursor:crosshair;}
+  #bar{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.08);padding:7px 12px;border-radius:14px;}
+  .el{width:52px;height:52px;border-radius:12px;border:2px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);
+    color:#fff;font-size:23px;font-weight:700;cursor:pointer;transition:transform .12s,box-shadow .12s,border-color .12s;
+    font-family:inherit;display:flex;align-items:center;justify-content:center;padding:0;}
+  .el:hover{transform:translateY(-2px);}
+  .el.active{border-color:#fff;transform:translateY(-4px) scale(1.06);}
+  .el .k{font-size:10px;font-weight:400;opacity:.7;margin-left:2px;}
+  #rel{color:#cfd8ff;font-size:13px;margin-left:6px;white-space:nowrap;line-height:1.3;}
+  #rel b{font-size:15px;}
+  #hint{position:absolute;left:50%;top:12px;transform:translateX(-50%);color:#0a2540;font-size:12px;
+    background:rgba(255,255,255,.7);padding:5px 14px;border-radius:20px;pointer-events:none;white-space:nowrap;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="960" height="540"></canvas>
+  <div id="bar">
+    <button class="el" data-el="金">金<span class="k">1</span></button>
+    <button class="el" data-el="木">木<span class="k">2</span></button>
+    <button class="el" data-el="水">水<span class="k">3</span></button>
+    <button class="el" data-el="火">火<span class="k">4</span></button>
+    <button class="el" data-el="土">土<span class="k">5</span></button>
+    <div id="rel"></div>
+  </div>
+  <div id="hint">移动：W A S D / 方向键　·　长按左键射箭　·　数字键 1–5 或 Q/E 切换五行属性</div>
+</div>
+<script>
+(function(){
+'use strict';
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const GROUND = 478;
+
+/* ============ 五行属性 ============
+   相克：金克木 · 木克土 · 土克水 · 水克火 · 火克金
+   伤害：克制(我克它)=3 直接秒杀 / 无关(同或异)=1 / 被克制(它克我)=0.5 被抵抗
+   敌人血量 3 —— 所以克制的属性一箭带走，属性不对要磨半天                             */
+const ELEMS = ['金','木','水','火','土'];
+const ELEM = {
+  金:{ c:'#d9b23c', d:'#8a6d1f', beats:'木' },
+  木:{ c:'#43b45f', d:'#2a7a3c', beats:'土' },
+  水:{ c:'#3d92ee', d:'#1f5ea8', beats:'火' },
+  火:{ c:'#ef4b3a', d:'#a92b1e', beats:'金' },
+  土:{ c:'#a8845c', d:'#6d5233', beats:'水' },
+};
+const ENEMY_HP = 3;
+
+function relation(atk, def){
+  if(atk === def) return 'same';
+  if(ELEM[atk].beats === def) return 'counter';   // 我克它
+  if(ELEM[def].beats === atk) return 'weak';      // 它克我
+  return 'same';
+}
+function damageOf(atk, def){
+  const r = relation(atk, def);
+  return r === 'counter' ? 3 : r === 'weak' ? 0.5 : 1;
+}
+function relText(atk, def){
+  const r = relation(atk, def);
+  return r === 'counter' ? '克制 ×6' : r === 'weak' ? '被克 ×0.5' : '无关 ×1';
+}
+
+/* ============ 状态 ============ */
+let state = 'start';          // start | playing | over
+let score = 0, best = 0, streak = 0;
+let player, enemies, arrows, floaters, keys, mouse, firing, fireTimer, spawnTimer, elapsed, shake;
+
+function reset(){
+  score = 0; streak = 0; shake = 0;
+  player = { x:150, y:GROUND-78, hp:5, maxHp:5, r:16, aim:0, element:'金', cd:0, hitFlash:0 };
+  enemies = [];                 // {x,y,hp,maxHp,r,speed,stopX,shootCd,element,hitFlash}
+  arrows  = [];                 // {x,y,vx,vy,life,from,element,ang}
+  floaters= [];                 // {x,y,vy,life,text,color,size}
+  keys = {};
+  mouse = { x:W/2, y:H/2, down:false };
+  firing = false; fireTimer = 0; spawnTimer = 40; elapsed = 0;
+  syncBar();
+}
+function setElement(el){
+  if(!ELEM[el]) return;
+  player.element = el;
+  const bx = player.x + Math.cos(player.aim)*26, by = player.y - 16 + Math.sin(player.aim)*26;
+  floaters.push({ x:bx, y:by, vy:-1.1, life:34, text:el, color:ELEM[el].c, size:20 });
+  syncBar();
+}
+function cycleElement(dir){
+  const i = ELEMS.indexOf(player.element);
+  setElement(ELEMS[(i + dir + ELEMS.length) % ELEMS.length]);
+}
+
+/* ============ 属性栏同步 ============ */
+const barEls = document.querySelectorAll('.el');
+const relEl = document.getElementById('rel');
+function syncBar(){
+  for(let i=0;i<barEls.length;i++){
+    const b = barEls[i];
+    const on = player && b.getAttribute('data-el') === player.element;
+    if(on) b.classList.add('active'); else b.classList.remove('active');
+    const c = ELEM[b.getAttribute('data-el')];
+    b.style.background = on ? c.c : 'rgba(255,255,255,.06)';
+    b.style.borderColor = on ? '#fff' : 'rgba(255,255,255,.22)';
+    b.style.color = on ? '#1a1a1a' : c.c;
+  }
+  if(relEl && player){
+    const cur = player.element;
+    relEl.innerHTML = '<b style="color:'+ELEM[cur].c+'">'+cur+'</b> 克 <b style="color:'+ELEM[ELEM[cur].beats].c+'">'+ELEM[cur].beats+'</b>'
+      + '<br><span style="opacity:.65">切错属性会被抵抗，伤害减半</span>';
+  }
+}
+for(let i=0;i<barEls.length;i++){
+  barEls[i].addEventListener('click', function(){
+    if(state==='start'){ state='playing'; }
+    else if(state==='over'){ reset(); state='playing'; }
+    setElement(this.getAttribute('data-el'));
+  });
+}
+reset();
+
+/* ============ 输入 ============ */
+function setMouse(e){
+  const rect = canvas.getBoundingClientRect();
+  const sx = canvas.width / (rect.width || canvas.width), sy = canvas.height / (rect.height || canvas.height);
+  mouse.x = (e.clientX - rect.left) * sx;
+  mouse.y = (e.clientY - rect.top) * sy;
+}
+canvas.addEventListener('mousemove', setMouse);
+canvas.addEventListener('mousedown', function(e){
+  if(e.button !== 0) return;
+  setMouse(e);
+  if(state === 'start'){ state = 'playing'; return; }
+  if(state === 'over'){ reset(); state = 'playing'; return; }
+  mouse.down = true; firing = true;
+});
+window.addEventListener('mouseup', function(e){ if(e.button === 0){ mouse.down = false; firing = false; } });
+canvas.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+
+window.addEventListener('keydown', function(e){
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if(k === 'r' && (state === 'over' || state === 'playing')){ reset(); state = 'playing'; return; }
+  if(state === 'playing'){
+    const idx = ['1','2','3','4','5'].indexOf(k);
+    if(idx >= 0) setElement(ELEMS[idx]);
+    if(k === 'q') cycleElement(-1);
+    if(k === 'e') cycleElement(1);
+  } else if(state !== 'playing'){
+    const idx = ['1','2','3','4','5'].indexOf(k);
+    if(idx >= 0){ if(state === 'start') state = 'playing'; else { reset(); state = 'playing'; } setElement(ELEMS[idx]); }
+  }
+});
+window.addEventListener('keyup', function(e){ keys[e.key.toLowerCase()] = false; });
+
+function touchSet(e){ const t = e.touches[0] || e.changedTouches[0]; if(t) setMouse(t); }
+canvas.addEventListener('touchstart', function(e){
+  e.preventDefault(); touchSet(e);
+  if(state === 'start'){ state = 'playing'; }
+  else if(state === 'over'){ reset(); state = 'playing'; }
+  else { mouse.down = true; firing = true; }
+}, {passive:false});
+canvas.addEventListener('touchmove', function(e){ e.preventDefault(); touchSet(e); }, {passive:false});
+canvas.addEventListener('touchend', function(e){ e.preventDefault(); mouse.down = false; firing = false; }, {passive:false});
+
+/* ============ 实体 ============ */
+function float(x, y, text, color, size){ floaters.push({ x:x, y:y, vy:-1.15, life:40, text:text, color:color, size:size||16 }); }
+
+function spawnEnemy(){
+  const el = ELEMS[(Math.random()*ELEMS.length)|0];
+  const y  = 110 + Math.random()*(GROUND-170);
+  enemies.push({
+    x: W + 30, y: y, hp: ENEMY_HP, maxHp: ENEMY_HP, r: 16,
+    element: el,
+    speed: 0.9 + Math.min(2.4, elapsed/30000),
+    stopX: 330 + Math.random()*150,
+    shootCd: 60 + Math.random()*70,
+    hitFlash: 0, aim: Math.PI
+  });
+}
+
+function shoot(from, tx, ty, speed, owner, element){
+  const dx = tx - from.x, dy = ty - from.y;
+  const d = Math.hypot(dx, dy) || 1;
+  arrows.push({ x:from.x, y:from.y, vx:dx/d*speed, vy:dy/d*speed, ang:Math.atan2(dy,dx),
+                life:300, from:owner, element:element });
+}
+
+function update(){
+  if(state !== 'playing') return;
+  elapsed++;
+  if(shake > 0) shake--;
+
+  // —— 玩家移动 ——
+  const sp = 4.3;
+  if(keys['a'] || keys['arrowleft'])  player.x -= sp;
+  if(keys['d'] || keys['arrowright']) player.x += sp;
+  if(keys['w'] || keys['arrowup'])    player.y -= sp;
+  if(keys['s'] || keys['arrowdown'])  player.y += sp;
+  player.x = Math.max(40, Math.min(W-300, player.x));
+  player.y = Math.max(70, Math.min(GROUND-18, player.y));
+  player.aim = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+  if(player.hitFlash > 0) player.hitFlash--;
+  if(player.cd > 0) player.cd--;
+
+  // —— 长按射箭（每 15 帧一支，属性 = 当前所选）——
+  if(firing){
+    fireTimer--;
+    if(fireTimer <= 0){
+      const bx = player.x + Math.cos(player.aim)*30;
+      const by = player.y - 16 + Math.sin(player.aim)*30;
+      shoot({x:bx,y:by}, mouse.x, mouse.y, 14, 'player', player.element);
+      fireTimer = 15;
+    }
+  }
+
+  // —— 敌人生成（分数越高越密，场上最多 6 个）——
+  spawnTimer--;
+  const spawnEvery = Math.max(46, 120 - score*4);
+  if(spawnTimer <= 0 && enemies.length < 6){
+    spawnEnemy();
+    spawnTimer = spawnEvery + Math.random()*30;
+  }
+
+  // —— 敌人移动 / 反击 ——
+  for(let i=0;i<enemies.length;i++){
+    const en = enemies[i];
+    if(en.hitFlash > 0) en.hitFlash--;
+    if(en.x > en.stopX){ en.x -= en.speed; }
+    else {
+      en.shootCd--;
+      if(en.shootCd <= 0){
+        shoot({x:en.x-20,y:en.y-8}, player.x, player.y, 6.4, 'enemy', en.element);
+        en.shootCd = 78 + Math.random()*70;
+      }
+    }
+    en.aim = Math.atan2(player.y - en.y, player.x - en.x);
+  }
+
+  // —— 箭矢飞行 + 命中 ——
+  for(let i=arrows.length-1;i>=0;i--){
+    const a = arrows[i];
+    a.x += a.vx; a.y += a.vy; a.life--;
+    if(a.life <= 0 || a.x < -60 || a.x > W+60 || a.y < -60 || a.y > H+60){ arrows.splice(i,1); continue; }
+
+    if(a.from === 'player'){
+      let hit = false;
+      for(let j=enemies.length-1;j>=0;j--){
+        const en = enemies[j];
+        if(Math.hypot(a.x-en.x, a.y-en.y) < en.r + 8){
+          const r = relation(a.element, en.element);
+          const dmg = damageOf(a.element, en.element);
+          en.hp -= dmg; en.hitFlash = 9; hit = true;
+          const col = r==='counter' ? '#1f9d55' : r==='weak' ? '#b04a4a' : '#2b4a80';
+          float(en.x, en.y-34, r==='counter' ? '克制 -3' : r==='weak' ? '被克 -0.5' : '-'+dmg, col, r==='counter'?19:15);
+          if(r === 'counter') shake = 4;
+          if(en.hp <= 0){
+            enemies.splice(j,1);
+            score++; streak++;
+            float(en.x, en.y-56, '+1', '#0a7d3c', 22);
+          }
+          break;
+        }
+      }
+      if(hit) arrows.splice(i,1);
+    } else {
+      if(Math.hypot(a.x-player.x, a.y-player.y) < player.r + 9){
+        player.hp--; player.hitFlash = 12; shake = 7;
+        streak = 0;
+        float(player.x, player.y-60, '-1', '#c62828', 20);
+        arrows.splice(i,1);
+        if(player.hp <= 0){ player.hp = 0; state = 'over'; if(score > best) best = score; }
+      }
+    }
+  }
+
+  // —— 飘字 ——
+  for(let i=floaters.length-1;i>=0;i--){
+    const f = floaters[i];
+    f.y += f.vy; f.life--;
+    if(f.life <= 0) floaters.splice(i,1);
+  }
+}
+/* ============ 绘制 ============ */
+function line(x1,y1,x2,y2){ ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); }
+function circle(x,y,r){ ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); }
+function ring(x,y,r){ ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.stroke(); }
+
+function drawBackground(){
+  const g = ctx.createLinearGradient(0,0,0,GROUND);
+  g.addColorStop(0,'#8fd0ff'); g.addColorStop(1,'#dff1ff');
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,GROUND);
+  ctx.fillStyle = 'rgba(255,236,150,.9)'; circle(820,90,42);
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  cloud(180,90); cloud(480,60); cloud(660,130);
+  ctx.fillStyle = '#9ec9a3';
+  ctx.beginPath(); ctx.moveTo(0,GROUND); ctx.lineTo(160,GROUND-120); ctx.lineTo(320,GROUND); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(260,GROUND); ctx.lineTo(470,GROUND-150); ctx.lineTo(680,GROUND); ctx.fill();
+  ctx.fillStyle = '#7bbf6a'; ctx.fillRect(0,GROUND,W,H-GROUND);
+  ctx.fillStyle = '#69ad59'; ctx.fillRect(0,GROUND,W,8);
+}
+function cloud(x,y){ circle(x,y,22); circle(x+26,y+6,28); circle(x+56,y,20); circle(x+28,y-14,22); }
+
+// 一把弓（已拉开的形态），随瞄准方向旋转
+function drawBow(len, color, stringColor, pull){
+  ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(0, 0, 22, -1.15, 1.15);      // 弓身
+  ctx.stroke();
+  ctx.strokeStyle = stringColor; ctx.lineWidth = 1.6;
+  line(8.6, -20, -pull, 0); line(8.6, 20, -pull, 0);   // 弓弦
+}
+
+// 箭矢（含箭头与尾羽），按属性着色
+function drawArrow(x, y, ang, element){
+  const c = ELEM[element].c, d = ELEM[element].d;
+  ctx.save(); ctx.translate(x,y); ctx.rotate(ang);
+  ctx.strokeStyle = c; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+  line(-20, 0, 10, 0);                       // 箭杆
+  ctx.fillStyle = c;
+  ctx.beginPath(); ctx.moveTo(19,0); ctx.lineTo(8,-5); ctx.lineTo(8,5); ctx.closePath(); ctx.fill();  // 箭头
+  ctx.fillStyle = d;
+  ctx.beginPath(); ctx.moveTo(-20,0); ctx.lineTo(-12,-6); ctx.lineTo(-8,0); ctx.lineTo(-12,6); ctx.closePath(); ctx.fill();  // 尾羽
+  ctx.restore();
+}
+
+// 火柴人：可选持弓；属性体现在光环颜色上
+function drawStickman(x, y, aim, color, flash, drawWeapon, element){
+  const c = flash ? '#ff5252' : color;
+  ctx.save(); ctx.translate(x,y);
+  ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  line(0,0,-12,26); line(0,0,12,26);      // 腿
+  line(0,0,0,-34);                        // 身
+  circle(0,-44,10);                       // 头
+  ctx.save();
+  ctx.translate(0,-30); ctx.rotate(aim);
+  ctx.strokeStyle = c; line(0,0,20,0);    // 手臂
+  if(drawWeapon){
+    ctx.save();
+    ctx.translate(26,0);
+    drawBow(0, element ? ELEM[element].d : '#5a3a12', 'rgba(40,40,40,.55)', 10);
+    if(element) drawArrow(2, 0, 0, element);   // 搭在弦上的箭
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // 五行光环
+  if(element){
+    ctx.strokeStyle = ELEM[element].c;
+    ctx.globalAlpha = flash ? .95 : .55; ctx.lineWidth = 2.5;
+    ring(0,-44,17);
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+
+// 敌人头顶的属性标签 + 克制提示
+function drawEnemyInfo(en){
+  const c = ELEM[en.element].c;
+  ctx.save();
+  // 血条
+  const w = 42, hx = en.x - w/2, hy = en.y - 78;
+  ctx.fillStyle = 'rgba(10,37,64,.25)'; ctx.fillRect(hx, hy, w, 6);
+  ctx.fillStyle = '#e05a5a'; ctx.fillRect(hx, hy, w * Math.max(0, en.hp/en.maxHp), 6);
+  // 属性字
+  ctx.textAlign = 'center'; ctx.font = 'bold 20px sans-serif';
+  ctx.fillStyle = c; ctx.fillText(en.element, en.x, en.y - 86);
+  // 关系提示
+  const r = relation(player.element, en.element);
+  if(r === 'counter'){
+    ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = '#1f9d55';
+    ctx.fillText('克制', en.x, en.y + 42);
+    ctx.strokeStyle = '#1f9d55'; ctx.lineWidth = 2; ctx.globalAlpha = .85;
+    ring(en.x, en.y - 4, en.r + 9);
+    ctx.globalAlpha = 1;
+  } else if(r === 'weak'){
+    ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = '#b04a4a';
+    ctx.fillText('被抵抗', en.x, en.y + 42);
+  }
+  ctx.restore();
+}
+
+function drawHUD(){
+  ctx.save();
+  ctx.fillStyle = '#0a2540'; ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText('分数：' + score, 20, 38);
+  if(streak > 1){
+    ctx.font = 'bold 18px sans-serif'; ctx.fillStyle = '#0a7d3c';
+    ctx.fillText('连击 ×' + streak, 20, 64);
+  }
+  if(best > 0){
+    ctx.font = '15px sans-serif'; ctx.fillStyle = 'rgba(10,37,64,.5)';
+    ctx.fillText('最高：' + best, 20, H - 16);
+  }
+  // 生命
+  ctx.textAlign = 'right';
+  for(let i=0;i<player.maxHp;i++){
+    const cx = W - 30 - i*30, cy = 30;
+    ctx.fillStyle = i < player.hp ? '#ff4d6d' : 'rgba(10,37,64,.25)';
+    heart(cx, cy, 9);
+  }
+  // 当前属性大字
+  const cur = player.element;
+  ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(10,37,64,.6)'; ctx.fillText('当前属性', W - 26, 68);
+  ctx.font = 'bold 34px sans-serif'; ctx.fillStyle = ELEM[cur].c;
+  ctx.fillText(cur, W - 26, 102);
+  ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#0a2540';
+  ctx.fillText('克 ' + ELEM[cur].beats, W - 26, 124);
+  ctx.restore();
+}
+function heart(cx,cy,s){
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + s*0.6);
+  ctx.bezierCurveTo(cx - s, cy - s*0.3, cx - s*0.5, cy - s, cx, cy - s*0.3);
+  ctx.bezierCurveTo(cx + s*0.5, cy - s, cx + s, cy - s*0.3, cx, cy + s*0.6);
+  ctx.fill();
+}
+
+function overlay(title, sub, sub2, tint){
+  ctx.fillStyle = tint || 'rgba(10,15,30,.62)'; ctx.fillRect(0,0,W,H);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 50px sans-serif';
+  ctx.fillText(title, W/2, H/2 - 66);
+  ctx.font = '21px sans-serif'; ctx.fillStyle = '#dbe6ff';
+  if(sub)  ctx.fillText(sub,  W/2, H/2 - 12);
+  if(sub2) ctx.fillText(sub2, W/2, H/2 + 26);
+}
+
+// 起始页的五行相克圆环
+function drawElementRing(cx, cy, r){
+  const ang = -Math.PI/2;
+  ctx.save(); ctx.textAlign = 'center';
+  for(let i=0;i<5;i++){
+    const a = ang + i * Math.PI*2/5;
+    const x = cx + Math.cos(a)*r, y = cy + Math.sin(a)*r;
+    // 相克连线
+    const j = (i + 2) % 5;
+    const a2 = ang + j * Math.PI*2/5;
+    ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(cx + Math.cos(a2)*r, cy + Math.sin(a2)*r);
+    ctx.stroke();
+  }
+  for(let i=0;i<5;i++){
+    const a = ang + i * Math.PI*2/5;
+    const x = cx + Math.cos(a)*r, y = cy + Math.sin(a)*r;
+    ctx.fillStyle = 'rgba(20,24,42,.9)'; circle(x, y, 21);
+    ctx.strokeStyle = ELEM[ELEMS[i]].c; ctx.lineWidth = 2.5; ring(x, y, 21);
+    ctx.fillStyle = ELEM[ELEMS[i]].c; ctx.font = 'bold 22px sans-serif';
+    ctx.textBaseline = 'middle'; ctx.fillText(ELEMS[i], x, y + 1);
+  }
+  ctx.restore(); ctx.textBaseline = 'alphabetic';
+}
+
+function render(){
+  ctx.save();
+  if(shake > 0){ ctx.translate((Math.random()-.5)*shake, (Math.random()-.5)*shake); }
+  drawBackground();
+
+  for(let i=0;i<enemies.length;i++){
+    const en = enemies[i];
+    drawStickman(en.x, en.y, en.aim, '#d23b3b', en.hitFlash > 0, true, en.element);
+    drawEnemyInfo(en);
+  }
+  for(let i=0;i<arrows.length;i++){
+    const a = arrows[i];
+    drawArrow(a.x, a.y, Math.atan2(a.vy, a.vx), a.element);
+  }
+  if(state !== 'start'){
+    drawStickman(player.x, player.y, player.aim, player.hitFlash>0 ? '#ff5252' : '#0a2540', false, true,
+                 player.hitFlash>0 ? null : player.element);
+  }
+  // 飘字
+  for(let i=0;i<floaters.length;i++){
+    const f = floaters[i];
+    ctx.globalAlpha = Math.min(1, f.life/22);
+    ctx.textAlign = 'center'; ctx.font = 'bold ' + f.size + 'px sans-serif';
+    ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y);
+    ctx.globalAlpha = 1;
+  }
+  drawHUD();
+  ctx.restore();
+
+  if(state === 'start'){
+    overlay('火柴人射箭 · 五行元素', '', '');
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 30px sans-serif';
+    ctx.fillText('长按左键射箭 · 数字键 1-5 切换金木水火土', W/2, H/2 + 4);
+    ctx.font = '17px sans-serif'; ctx.fillStyle = '#bcd0ff';
+    ctx.fillText('属性克制 → 一箭秒杀 · 属性无关 → 3 箭 · 属性被克 → 伤害减半', W/2, H/2 + 44);
+    drawElementRing(W/2, H/2 + 120, 58);
+    ctx.font = '15px sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.65)';
+    ctx.fillText('圆环连线 = 相克关系（金克木 · 木克土 · 土克水 · 水克火 · 火克金）', W/2, H/2 + 200);
+    ctx.font = 'bold 20px sans-serif'; ctx.fillStyle = '#fff';
+    ctx.fillText('点击屏幕开始', W/2, H - 30);
+  }
+  if(state === 'over'){
+    overlay('游戏结束', '本局得分：' + score + '　（最高 ' + best + '）', '点击屏幕 / 按 R 重新开始');
+  }
+}
+
+/* ============ 主循环 ============ */
+function loop(){ update(); render(); requestAnimationFrame(loop); }
+loop();
+
+/* 只读调试钩子（供自动化冒烟测试使用，不影响游戏） */
+window.__G = {
+  get state(){ return state; },   get score(){ return score; },
+  get player(){ return player; },
+  get hp(){ return player ? player.hp : 0; },
+  get element(){ return player ? player.element : null; },
+  get enemies(){ return enemies; }, get arrows(){ return arrows; },
+  get floaters(){ return floaters; }, get streak(){ return streak; },
+  ELEMS: ELEMS, ELEM: ELEM,
+  relation: relation, damageOf: damageOf,
+  setElement: setElement, reset: reset,
+};
+})();
+</script>
+
+<a href="index.html" style="position:fixed;left:12px;top:12px;z-index:99999;
+display:inline-block;padding:6px 12px;border-radius:99px;text-decoration:none;
+font:13px/1.5 -apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;
+color:#2f6f5b;background:rgba(255,255,255,.88);border:1px solid rgba(47,111,91,.28);
+backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)">← 合集</a>
+</body>
+</html>

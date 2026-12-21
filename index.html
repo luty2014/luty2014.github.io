@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小游戏合集 · 点开就能玩</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:#f6f7f5;color:#1c2420;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:960px;margin:0 auto;padding:48px 20px 64px}
+.badge{display:inline-block;font-size:12px;letter-spacing:.06em;color:#2f6f5b;background:#e4f1eb;border:1px solid #c7e2d6;border-radius:99px;padding:4px 12px}
+h1{font-size:32px;font-weight:600;margin:18px 0 8px;letter-spacing:-.02em}
+.sub{font-size:15px;color:#6b756f;margin-bottom:36px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{position:relative;display:flex;flex-direction:column;min-height:158px;background:#fff;border:1px solid #e3e7e3;border-radius:14px;padding:20px;text-decoration:none;color:inherit;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.card:hover{transform:translateY(-3px);border-color:#9dc9b7;box-shadow:0 8px 24px rgba(30,60,45,.08)}
+.num{font-size:12px;color:#98a29c;font-variant-numeric:tabular-nums}
+.name{font-size:18px;font-weight:600;margin:10px 0 6px}
+.desc{font-size:13px;color:#78827c;flex:1}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
+.tag{font-size:11px;color:#5c6b63;background:#f1f4f1;border-radius:5px;padding:2px 8px}
+.go{position:absolute;right:20px;top:20px;font-size:18px;color:#aab4ae}
+.foot{margin-top:40px;padding-top:20px;border-top:1px solid #e3e7e3;font-size:13px;color:#8a948e}
+@media(max-width:760px){.wrap{padding:32px 16px 48px}h1{font-size:26px}.grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:480px){.grid{grid-template-columns:1fr}.card{min-height:132px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <span class="badge">HTML5 · 不用安装 · 点开即玩</span>
+  <h1>小游戏合集</h1>
+  <p class="sub">共 9 款，浏览器里直接玩。手机横屏体验更好。</p>
+  <div class="grid">
+    <a class="card" href="archery.html"><span class="go">↗</span><span class="num">01</span><div class="name">火柴人射箭</div><div class="desc">按住蓄力松手放箭，敌人中 3 箭消失，5 点生命撑住别掉光。</div><div class="tags"><span class="tag">动作</span><span class="tag">鼠标 / 触屏</span></div></a>
+    <a class="card" href="archery-elements.html"><span class="go">↗</span><span class="num">02</span><div class="name">火柴人射箭 · 五行元素</div><div class="desc">射箭玩法的进阶版，加入金木水火土元素机制。</div><div class="tags"><span class="tag">动作</span><span class="tag">进阶版</span></div></a>
+    <a class="card" href="knife.html"><span class="go">↗</span><span class="num">03</span><div class="name">火柴人飞刀</div><div class="desc">算好时机甩出飞刀，命中目标才能继续下一关。</div><div class="tags"><span class="tag">动作</span><span class="tag">手感</span></div></a>
+    <a class="card" href="knife-cn.html"><span class="go">↗</span><span class="num">04</span><div class="name">火柴人飞刀 · 另一版</div><div class="desc">飞刀玩法的另一个实现，规则略有不同。</div><div class="tags"><span class="tag">动作</span><span class="tag">另一版</span></div></a>
+    <a class="card" href="tetris.html"><span class="go">↗</span><span class="num">05</span><div class="name">俄罗斯方块</div><div class="desc">经典下落消除，方向键移动旋转，也能触屏点按。</div><div class="tags"><span class="tag">益智</span><span class="tag">键盘 / 触屏</span></div></a>
+    <a class="card" href="tank-battle.html"><span class="go">↗</span><span class="num">06</span><div class="name">坦克大战</div><div class="desc">开着坦克守住阵地，把对面的坦克全部打掉。</div><div class="tags"><span class="tag">射击</span><span class="tag">经典</span></div></a>
+    <a class="card" href="mona-lisa.html"><span class="go">↗</span><span class="num">07</span><div class="name">一笔一笔，画出蒙娜丽莎</div><div class="desc">看线条一笔笔落下，把那幅画慢慢拼出来。</div><div class="tags"><span class="tag">观赏</span><span class="tag">动画</span></div></a>
+    <a class="card" href="camping.html"><span class="go">↗</span><span class="num">08</span><div class="name">背包露营 · 小镇生存</div><div class="desc">管理背包和补给，在小镇里活下去。</div><div class="tags"><span class="tag">生存</span><span class="tag">策略</span></div></a>
+    <a class="card" href="math-hero.html"><span class="go">↗</span><span class="num">09</span><div class="name">数学小勇士闯关</div><div class="desc">答对算术题一路闯关，适合小朋友练手。</div><div class="tags"><span class="tag">益智</span><span class="tag">亲子</span></div></a>
+  </div>
+  <p class="foot">纯静态页面，无账号、无广告、不收集任何数据。加载慢就刷新一次。</p>
+</div>
+</body>
+</html>

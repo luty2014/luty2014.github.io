@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>一笔一笔，画出蒙娜丽莎</title>
+<style>
+  :root{
+    --bg:#e9e2d4;
+    --paper:#f5ead2;
+    --ink:#4a3a2c;
+    --ink-soft:#8c7a63;
+    --accent:#a8552e;
+    --line:#c9bda7;
+    --serif:"Songti SC","STSong","Noto Serif CJK SC","PingFang SC",serif;
+    --sans:"PingFang SC","STHeiti","Heiti SC",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg)}
+  body{
+    font-family:var(--sans);
+    color:var(--ink);
+    background:
+      radial-gradient(ellipse at 18% 12%, #f6f0e3 0%, transparent 55%),
+      radial-gradient(ellipse at 88% 88%, #ddd3bf 0%, transparent 60%),
+      var(--bg);
+  }
+  #stage{position:relative;width:1280px;height:720px;display:flex}
+
+  /* ---------- 左：画纸 ---------- */
+  #paperWrap{position:absolute;left:78px;top:28px;width:490px;height:664px}
+  #paper{
+    position:absolute;inset:0;
+    background:
+      radial-gradient(ellipse at 30% 20%, rgba(255,252,238,.75) 0%, transparent 60%),
+      radial-gradient(ellipse at 78% 82%, rgba(190,160,110,.16) 0%, transparent 62%),
+      linear-gradient(160deg,#f7edd6 0%,#f1e3c6 55%,#ecdcbb 100%);
+    box-shadow:0 2px 3px rgba(80,60,35,.10),0 14px 34px rgba(80,60,35,.20),0 0 0 1px rgba(120,95,60,.16);
+  }
+  #paper::after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(120,95,60,.018) 0 1px,transparent 1px 3px);
+  }
+  #art{position:absolute;left:5px;top:2px;width:480px;height:660px;overflow:visible}
+  /* 完成的笔 */
+  .stroke{fill:none;stroke:var(--ink);stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;opacity:1}
+  .stroke.guide{stroke:#ad9878;stroke-width:1.05;opacity:.85}
+  .stroke.hair{stroke-width:1.35}
+  .stroke.face{stroke-width:1.25;stroke:#6b513c}
+  .stroke.bg{stroke:#9a8a72;stroke-width:1.0;opacity:.8}
+  .stroke.cloth{stroke-width:1.5}
+  .stroke.strong{stroke-width:1.9}
+  /* 晕涂柔化层 */
+  #softLayer{filter:blur(3.2px);opacity:0}
+  #warmLayer{opacity:0}
+  #signature{opacity:0}
+  #nib{opacity:0}
+  #nibCore{fill:#7a4a28}
+  #nibHalo{fill:#a8552e;opacity:.16}
+
+  /* ---------- 右：注释 ---------- */
+  #notes{position:absolute;left:632px;top:44px;width:600px;height:632px;display:flex;flex-direction:column}
+  .eyebrow{font-size:13px;letter-spacing:.34em;color:var(--accent);font-weight:600}
+  #title{font-family:var(--serif);font-size:41px;font-weight:600;letter-spacing:.05em;margin-top:14px;line-height:1.24}
+  #subtitle{font-size:14px;color:var(--ink-soft);letter-spacing:.09em;margin-top:10px}
+  .rule{width:56px;height:2px;background:var(--accent);margin:26px 0 0;opacity:.75}
+
+  #stageTag{
+    margin-top:30px;display:inline-flex;align-items:center;gap:10px;
+    font-size:13px;letter-spacing:.22em;color:var(--accent);font-weight:600;
+  }
+  #stageTag::before{content:"";width:7px;height:7px;background:var(--accent);transform:rotate(45deg)}
+  #noteTitle{font-family:var(--serif);font-size:27px;font-weight:600;margin-top:16px;line-height:1.4;min-height:38px}
+  #noteBody{font-size:16px;line-height:2.0;color:#5d4b3a;margin-top:14px;min-height:96px;max-width:540px}
+  #noteCard{opacity:1;transition:opacity .25s}
+
+  #logWrap{margin-top:auto}
+  #logHead{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;letter-spacing:.2em;color:var(--ink-soft);padding-bottom:10px;border-bottom:1px solid var(--line)}
+  #logList{position:relative;height:116px;overflow:hidden;margin-top:12px;
+    -webkit-mask-image:linear-gradient(#000 0%,#000 74%,transparent 100%);
+    mask-image:linear-gradient(#000 0%,#000 74%,transparent 100%)}
+  #logInner{position:absolute;left:0;right:0;transition:transform .45s ease}
+  .logItem{display:flex;gap:14px;align-items:baseline;font-size:13.5px;line-height:29px;color:#a2937c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .logItem .num{font-family:var(--serif);font-size:12px;color:#b3a48c;width:26px;flex:none}
+  .logItem.done{color:#6d5b47}
+  .logItem.cur{color:var(--accent);font-weight:600}
+  .logItem.cur .num{color:var(--accent)}
+
+  #barWrap{display:flex;align-items:center;gap:16px;margin-top:20px}
+  #bar{position:relative;flex:1;height:3px;background:var(--line)}
+  #barFill{position:absolute;left:0;top:0;height:100%;width:0;background:var(--accent)}
+  #counter{font-size:12.5px;letter-spacing:.12em;color:var(--ink-soft);white-space:nowrap;font-variant-numeric:tabular-nums}
+  #foot{margin-top:14px;font-size:11.5px;letter-spacing:.16em;color:#a89a83}
+
+  /* 角标 */
+  #corner{position:absolute;right:44px;top:47px;font-family:var(--serif);font-size:11px;letter-spacing:.2em;color:#b5a78f}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="paperWrap">
+    <div id="paper"></div>
+    <svg id="art" viewBox="0 0 480 660" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="warm" cx="46%" cy="38%" r="72%">
+          <stop offset="0%"  stop-color="#d8a86a" stop-opacity=".30"/>
+          <stop offset="48%" stop-color="#a97842" stop-opacity=".20"/>
+          <stop offset="100%" stop-color="#4a341e" stop-opacity=".46"/>
+        </radialGradient>
+        <linearGradient id="mist" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#8c9a90" stop-opacity=".18"/>
+          <stop offset="60%" stop-color="#a89a72" stop-opacity=".10"/>
+          <stop offset="100%" stop-color="#7a633f" stop-opacity=".05"/>
+        </linearGradient>
+      </defs>
+      <g id="bgLayer"></g>
+      <g id="lineLayer"></g>
+      <g id="softLayer"></g>
+      <rect id="warmLayer" x="0" y="0" width="480" height="660" fill="url(#warm)"/>
+      <g id="signature">
+        <text x="288" y="626" font-family="Songti SC, STSong, serif" font-size="10.5" letter-spacing="1" fill="#f2e2c0" opacity=".85">Leonardo · 1503—1519</text>
+        <rect x="436" y="608" width="17" height="17" fill="none" stroke="#d29468" stroke-width="1.4" opacity=".8"/>
+        <text x="440" y="621" font-family="Songti SC, STSong, serif" font-size="10" fill="#d29468" opacity=".9">芬</text>
+      </g>
+      <g id="nib">
+        <circle id="nibHalo" cx="0" cy="0" r="12"/>
+        <circle id="nibCore" cx="0" cy="0" r="3.4"/>
+      </g>
+    </svg>
+  </div>
+
+  <div id="notes">
+    <div class="eyebrow">A DRAWING, STROKE BY STROKE</div>
+    <div id="title">一笔一笔，画出蒙娜丽莎</div>
+    <div id="subtitle">列奥纳多·达·芬奇 ·《La Gioconda》· 约 1503—1519</div>
+    <div class="rule"></div>
+
+    <div id="noteCard">
+      <div id="stageTag">起 稿</div>
+      <div id="noteTitle">一张空的杨木板</div>
+      <div id="noteBody">先不着急落笔。达·芬奇在白杨木板上涂了多层铅白底料，接下来的每一根线，都要在这层温润的底子上慢慢浮现。</div>
+    </div>
+
+    <div id="logWrap">
+      <div id="logHead"><span>已 落 的 笔</span><span id="logCount">0 / 0</span></div>
+      <div id="logList"><div id="logInner"></div></div>
+      <div id="barWrap">
+        <div id="bar"><div id="barFill"></div></div>
+        <div id="counter">第 00 笔 / 共 00 笔</div>
+      </div>
+      <div id="foot">SFUMATO · 晕涂法　/　AERIAL PERSPECTIVE · 空气透视</div>
+    </div>
+  </div>
+  <div id="corner">WORK IN PROGRESS · 逐笔还原</div>
+</div>
+
+<script>
+/* ================= 笔画数据 ================= */
+const STAGES = ["壹 · 构图起稿","贰 · 头部与面纱","叁 · 眉眼与微笑","肆 · 颈肩与衣饰","伍 · 远方的风景","陆 · 交叠的双手","柒 · 晕涂与落成"];
+
+// d: SVG 路径; s: 阶段; c: 线型; t: 注释标题; b: 注释正文; dur: 绘制时长(秒)
+const S = [
+/* 1 构图辅助线 */
+{d:"M240 62 L240 622 M22 300 L458 300",s:0,c:"guide",dur:1.9,
+ t:"先定两条看不见的线",
+ b:"中轴与视平线。达·芬奇把双眼安在画面黄金分割附近，整个人物由此获得一种不晃动的重心。"},
+/* 2 头部外轮廓 */
+{d:"M240 96 C 292 96, 322 132, 326 190 C 330 240, 316 288, 296 318 C 276 344, 204 344, 184 318 C 164 288, 150 240, 154 190 C 158 132, 188 96, 240 96",s:1,c:"strong",dur:2.4,
+ t:"一个略长的椭圆",
+ b:"第一笔实线：头部与透明面纱共用的外轮廓。不是正圆，往下略收，让脖颈显得修长。"},
+/* 3 脸颊与下颌 */
+{d:"M180 170 C 176 216, 182 264, 204 296 C 220 318, 260 318, 276 296 C 298 264, 304 216, 300 170",s:1,c:"face",dur:2.4,
+ t:"让脸从面纱里浮出来",
+ b:"沿两颊下行、在下颌汇成一道柔和的弧。这里不能画死线——轮廓要像被光轻轻擦过去。"},
+/* 4 左侧头发外波 */
+{d:"M240 98 C 208 96, 176 116, 164 152 C 154 184, 158 214, 150 246 C 144 272, 150 296, 162 312",s:1,c:"hair",dur:2.2,
+ t:"左侧的卷发",
+ b:"从头顶分缝处起笔，顺着头骨一路垂下。发丝的走向其实是头颅体积的说明书。"},
+/* 5 左侧头发内波 */
+{d:"M228 104 C 200 120, 184 150, 182 186 C 180 220, 172 250, 176 286",s:1,c:"hair",dur:2.0,
+ t:"再补一道内层的波",
+ b:"两道曲线之间留出空隙，卷发就有了厚度；细密的明暗稍后由晕涂法接管。"},
+/* 6 右侧头发外波 */
+{d:"M240 98 C 272 96, 304 116, 316 152 C 326 184, 322 214, 330 246 C 336 272, 330 296, 318 312",s:1,c:"hair",dur:2.2,
+ t:"右侧的卷发",
+ b:"与左边几乎对称，却故意不完全对称——绝对的对称会让一张脸失去呼吸感。"},
+/* 7 右侧头发内波 */
+{d:"M252 104 C 280 120, 296 150, 298 186 C 300 220, 308 250, 304 286",s:1,c:"hair",dur:2.0,
+ t:"收住发际",
+ b:"发际线压低、贴着太阳穴转进去，额头上便留出一块安静的亮面。"},
+/* 8 面纱左垂褶 */
+{d:"M162 150 C 140 190, 136 250, 148 310 C 154 340, 168 360, 180 372",s:1,c:"face",dur:2.1,
+ t:"透明面纱的褶",
+ b:"极细的一条线，勾出覆盖在发上的薄纱。15 世纪佛罗伦萨已婚女性的装束细节。"},
+/* 9 面纱右垂褶 */
+{d:"M318 150 C 340 190, 344 250, 332 310 C 326 340, 312 360, 300 372",s:1,c:"face",dur:2.1,
+ t:"另一侧的纱",
+ b:"两边一起往下收，把观者的视线像漏斗一样引向脸，再引向交叠的双手。"},
+/* 10 左眉 */
+{d:"M192 197 C 204 191, 218 191, 228 195",s:2,c:"face",dur:1.4,
+ t:"一道几乎看不见的眉",
+ b:"眉毛淡到近乎没有。后世用高倍扫描发现，原作此处可能本就稀疏，或在早年清洗中被擦掉。"},
+/* 11 右眉 */
+{d:"M252 195 C 262 191, 276 191, 288 197",s:2,c:"face",dur:1.4,
+ t:"右侧同样轻描",
+ b:"没有明确的眉，表情就少了一个判断依据——这正是那抹微笑显得难以捉摸的原因之一。"},
+/* 12 左眼 */
+{d:"M193 210 C 202 203, 218 203, 228 210 M196 213 C 205 218, 217 218, 226 213 M209 207 C 212 206, 213 212, 210 213 C 208 212, 208 208, 209 207",s:2,c:"face",dur:1.9,
+ t:"左眼，及一点瞳孔",
+ b:"上眼睑略重、下眼睑几乎断开。瞳孔正对观者，于是无论站在哪个角度，都像被她看着。"},
+/* 13 右眼 */
+{d:"M252 210 C 262 203, 278 203, 287 210 M254 213 C 263 218, 275 218, 284 213 M268 207 C 271 206, 272 212, 269 213 C 267 212, 267 208, 268 207",s:2,c:"face",dur:1.9,
+ t:"右眼",
+ b:"两眼之间恰好一个眼宽。古典肖像里最朴素、也最不容易出错的一条比例规矩。"},
+/* 14 鼻 */
+{d:"M238 208 C 235 228, 231 246, 229 254 C 234 259, 246 259, 251 254",s:2,c:"face",dur:1.8,
+ t:"鼻梁只画半边",
+ b:"另一侧交给阴影，不落线。这种「一边实、一边虚」的处理，是晕涂法在起稿阶段就埋下的伏笔。"},
+/* 15 微笑 —— 全片关键 */
+{d:"M212 280 C 224 286, 232 282, 240 281 C 248 282, 256 286, 268 280",s:2,c:"strong",dur:2.8,
+ t:"最关键的一笔：嘴角",
+ b:"嘴角没有一条明确的线。达·芬奇用 sfumato（晕涂法）让阴影像烟一样层层散开，微笑便随视线游移而忽隐忽现。"},
+/* 16 下颌光影 */
+{d:"M218 289 C 230 293, 250 293, 262 289 M208 304 C 224 313, 256 313, 272 304",s:2,c:"face",dur:1.3,
+ t:"下巴下的一层暗",
+ b:"薄薄一道，托住下唇的体积。原作这里叠了数十层半透明的釉，每层不到一根头发丝厚。"},
+/* 17 颈部 */
+{d:"M206 306 C 204 330, 200 346, 194 360 M274 306 C 276 330, 280 346, 286 360",s:3,c:"cloth",dur:2.0,
+ t:"颈子接上肩膀",
+ b:"两条略向外开的线，把头部的重量稳稳递到躯干；颈侧留白，让光从左边照进来。"},
+/* 18 左肩 */
+{d:"M194 360 C 150 368, 108 392, 78 430 C 66 446, 60 470, 58 500",s:3,c:"cloth",dur:2.4,
+ t:"左肩与披肩",
+ b:"一条长弧拉开肩宽。人物整体是座金字塔——肩是底边，头是顶点，画面因此不会倒。"},
+/* 19 右肩 */
+{d:"M286 360 C 330 368, 372 392, 402 430 C 414 446, 420 470, 422 500",s:3,c:"cloth",dur:2.4,
+ t:"右肩",
+ b:"与左肩呼应，但略低一点。四分之三侧身的角度，就藏在这几厘米的不对称里。"},
+/* 20 领口 V */
+{d:"M188 358 C 210 386, 228 402, 240 404 C 252 402, 270 386, 292 358",s:3,c:"cloth",dur:2.1,
+ t:"领口的 V 形",
+ b:"深色丝绒衣裙的开口，正好把视线从脸引向胸前，形成第二条向下的动线。"},
+/* 21 领口刺绣边 */
+{d:"M182 356 C 206 392, 226 410, 240 412 C 254 410, 274 392, 298 356",s:3,c:"face",dur:2.2,
+ t:"再走一道金线",
+ b:"衣襟上的编织纹与滚边。达·芬奇把这类装饰当作质感样本，画得极耐心。"},
+/* 22 胸衣系带 */
+{d:"M240 412 C 238 430, 240 446, 240 460",s:3,c:"face",dur:1.2,
+ t:"中缝",
+ b:"短促一笔，给对称的衣襟一个中心，也让整幅画的中轴再次被确认。"},
+/* 23 左衣褶 */
+{d:"M120 400 C 138 440, 152 480, 158 520 C 162 556, 158 600, 150 650",s:3,c:"cloth",dur:2.5,
+ t:"左侧的衣褶",
+ b:"布料顺着身体的转折往下淌。褶皱不是装饰，是重力与体积留下的证据。"},
+/* 24 右衣褶 */
+{d:"M360 400 C 342 440, 328 480, 322 520 C 318 556, 322 600, 330 650",s:3,c:"cloth",dur:2.5,
+ t:"右侧的衣褶",
+ b:"两道长线把画面往下压住，也让下半幅不至于空。至此金字塔的底座完成。"},
+/* 25 左远山 */
+{d:"M12 302 C 46 288, 78 268, 106 278 C 128 286, 140 298, 164 300",s:4,c:"bg",dur:1.9,
+ t:"远方的地平线",
+ b:"补上左边的山峦。越远越淡、越偏蓝灰——达·芬奇称之为「空气透视」：空气本身也是有颜色的。"},
+/* 26 右远山与河 */
+{d:"M312 296 C 340 280, 370 270, 398 282 C 420 291, 440 299, 468 298 M328 316 C 358 328, 404 332, 468 320",s:4,c:"bg",dur:2.2,
+ t:"右边的河与岩",
+ b:"蜿蜒水道把视线带向无限远。左右两边的地平线并不齐平，画面因而有极轻微的转动感。"},
+/* 27 小桥 */
+{d:"M388 308 L 448 308 M398 308 C 404 299, 420 299, 426 308",s:4,c:"bg",dur:1.5,
+ t:"一座小桥",
+ b:"几乎看不见的细节，却让背景成为一处真实的地方，而不是一片抽象的雾。"},
+/* 28 手臂与袖 */
+{d:"M300 470 C 268 490, 236 512, 210 536 C 194 550, 186 566, 188 584",s:5,c:"cloth",dur:2.4,
+ t:"手臂落下，转向手",
+ b:"右臂从画面右下斜着上来，接住左手腕。这条斜线把金字塔的基座彻底封口。"},
+/* 29 手部外轮廓 */
+{d:"M188 584 C 176 568, 182 546, 202 538 C 224 528, 252 524, 274 520 C 296 516, 312 508, 316 494",s:5,c:"strong",dur:2.6,
+ t:"交叠的双手",
+ b:"全画最安静也最稳的一笔。手背的弧度与手指的排列，被处理得像一段缓慢的旋律。"},
+/* 30 手指一 */
+{d:"M202 540 C 216 545, 232 543, 246 536",s:5,c:"face",dur:1.5,
+ t:"第一根手指",
+ b:"指尖不掐死，留一点柔边；骨骼藏在皮肤之下，靠明暗而非线条说话。"},
+/* 31 手指二 */
+{d:"M212 552 C 228 557, 246 552, 260 544",s:5,c:"face",dur:1.5,
+ t:"第二根手指",
+ b:"指节略微错开，节奏就不呆板了。达·芬奇为这双手画过大量独立的习作。"},
+/* 32 手指三 */
+{d:"M224 564 C 240 567, 258 560, 272 550",s:5,c:"face",dur:1.5,
+ t:"第三根手指",
+ b:"三道弧线层层递进，把「交叠」这件事讲清楚，而不是靠一根轮廓硬撑。"},
+/* 33 袖口 */
+{d:"M316 494 C 336 486, 352 470, 356 448",s:5,c:"cloth",dur:1.6,
+ t:"收在袖口",
+ b:"最后一笔线稿。线到这里停住，接下来交给颜色与光。"}
+];
+
+const INTRO = 1.6;      // 空白纸 + 标题
+const GAP = 0.30;       // 笔与笔之间的停顿
+const TAIL = 4.2;       // 晕涂 / 落款 / 停留
+
+/* ================= 时间轴 ================= */
+let CUR = INTRO;
+S.forEach((s,i)=>{
+  s.start = CUR;
+  s.end = CUR + (s.dur || 1.8);
+  CUR = s.end + GAP;
+});
+const DRAW_END = CUR - GAP;
+const TOTAL = DRAW_END + TAIL;
+
+/* ================= 生成 DOM ================= */
+const SVGNS = "http://www.w3.org/2000/svg";
+const lineLayer = document.getElementById("lineLayer");
+const bgLayer   = document.getElementById("bgLayer");
+const softLayer = document.getElementById("softLayer");
+const strokeEls = [], softEls = [], lens = [];
+
+S.forEach((s,i)=>{
+  const p = document.createElementNS(SVGNS,"path");
+  p.setAttribute("d", s.d);
+  p.setAttribute("class", "stroke " + (s.c||""));
+  (s.c === "bg" ? bgLayer : lineLayer).appendChild(p);
+  const L = p.getTotalLength();
+  lens.push(L);
+  p.style.strokeDasharray = L + " " + (L + 2);
+  p.style.strokeDashoffset = L;
+  p.style.opacity = "0";
+  strokeEls.push(p);
+
+  const q = document.createElementNS(SVGNS,"path");
+  q.setAttribute("d", s.d);
+  q.setAttribute("class", "stroke " + (s.c||""));
+  softLayer.appendChild(q);
+  softEls.push(q);
+});
+
+const logInner = document.getElementById("logInner");
+S.forEach((s,i)=>{
+  const d = document.createElement("div");
+  d.className = "logItem";
+  d.innerHTML = '<span class="num">' + String(i+1).padStart(2,"0") + '</span><span>' + s.t + '</span>';
+  logInner.appendChild(d);
+});
+const logItems = Array.from(logInner.children);
+document.getElementById("logCount").textContent = "0 / " + S.length;
+
+const $ = id => document.getElementById(id);
+const nib=$("nib"), nibCore=$("nibCore"), nibHalo=$("nibHalo");
+const warm=$("warmLayer"), sig=$("signature"), soft=softLayer;
+let lastIdx = -1, lastDone = -1;
+const ease = x => x<0 ? 0 : x>1 ? 1 : (x<.5 ? 2*x*x : 1-Math.pow(-2*x+2,2)/2);
+const smooth = x => x<0?0:x>1?1:x*x*(3-2*x);
+
+function activeIndex(t){
+  let lo=0, hi=S.length-1, ans=-1;
+  while(lo<=hi){const m=(lo+hi)>>1; if(S[m].start<=t){ans=m;lo=m+1;}else hi=m-1;}
+  return ans;
+}
+
+function renderAt(t){
+  t = Math.max(0, Math.min(TOTAL, t));
+  let nibVisible = false, nibX=0, nibY=0;
+
+  // 尾声进度：晕涂 / 上釉 / 落款
+  const k = Math.max(0, Math.min(1, (t - DRAW_END) / (TAIL*0.72)));
+  const e = smooth(k);
+
+  for(let i=0;i<S.length;i++){
+    const s=S[i], p=strokeEls[i], L=lens[i];
+    let pr = (t - s.start) / (s.end - s.start);
+    pr = pr<=0 ? 0 : (pr>=1 ? 1 : ease(pr));
+    p.style.strokeDashoffset = String(L*(1-pr));
+    // 构图辅助线在成品阶段退场，别留在脸上
+    p.style.opacity = pr<=0 ? "0" : (s.c==="guide" ? (1-e*0.96).toFixed(3) : "1");
+    if(pr>0 && pr<1){
+      nibVisible = true;
+      const pt = p.getPointAtLength(L*pr);
+      nibX=pt.x; nibY=pt.y;
+    }
+  }
+  if(nibVisible){
+    nib.style.opacity="1";
+    nibCore.setAttribute("cx",nibX); nibCore.setAttribute("cy",nibY);
+    nibHalo.setAttribute("cx",nibX); nibHalo.setAttribute("cy",nibY);
+    const pulse = 0.12 + 0.10*(0.5+0.5*Math.sin(t*9));
+    nibHalo.style.opacity = pulse.toFixed(3);
+  } else nib.style.opacity="0";
+
+  // 尾声：晕涂柔化 + 暖色釉 + 落款
+  soft.style.opacity = (e*0.42).toFixed(3);
+  warm.style.opacity = (e*0.92).toFixed(3);
+  sig.style.opacity  = (smooth(Math.max(0,Math.min(1,(k-0.42)/0.5)))*0.95).toFixed(3);
+  // 清晰线稿在晕涂阶段略退，模拟"线被光吃掉"；背景线退得更远
+  lineLayer.style.opacity = (1 - e*0.22).toFixed(3);
+  bgLayer.style.opacity = (1 - e*0.62).toFixed(3);
+
+  // 注释
+  const idx = activeIndex(t);
+  // 尾声单独作为一个注释阶段，否则最后一笔之后 idx 不再变化，收尾文案永远不出现
+  const phase = (t >= DRAW_END) ? S.length : idx;
+  if(phase !== lastIdx){
+    lastIdx = phase;
+    const card = $("noteCard");
+    if(phase<0){
+      $("stageTag").textContent = "起 稿";
+      $("noteTitle").textContent = "一张空的杨木板";
+      $("noteBody").textContent = "先不着急落笔。达·芬奇在白杨木板上涂了多层铅白底料，接下来的每一根线，都要在这层温润的底子上慢慢浮现。";
+    } else if(phase === S.length){
+      $("stageTag").textContent = STAGES[6];
+      $("noteTitle").textContent = "放下笔，让光来完成";
+      $("noteBody").textContent = "线稿之上叠数十层极薄的透明釉，边界被一层层揉开。1503 年动笔，直到 1519 年去世，这幅画始终没有交付——他画了十六年。";
+    } else {
+      const s=S[idx];
+      $("stageTag").textContent = STAGES[s.s];
+      $("noteTitle").textContent = s.t;
+      $("noteBody").textContent = s.b;
+    }
+    card.style.opacity="0";
+    // 同步强制重排，保证截图帧里文字已可见
+    void card.offsetWidth;
+    card.style.opacity="1";
+  }
+
+  const done = idx<0 ? 0 : (t>=DRAW_END ? S.length : idx+1);
+  if(done !== lastDone){
+    lastDone = done;
+    logItems.forEach((el,i)=>{
+      el.className = "logItem" + (i<done?" done":"") + (i===done-1 && t<DRAW_END?" cur":"");
+    });
+    const shift = Math.max(0, Math.min(done-4, S.length-4))*29;
+    logInner.style.transform = "translateY(" + (-shift) + "px)";
+    $("logCount").textContent = done + " / " + S.length;
+  }
+  $("counter").textContent = "第 " + String(Math.min(done,S.length)).padStart(2,"0") + " 笔 / 共 " + S.length + " 笔";
+  $("barFill").style.width = (t/TOTAL*100).toFixed(2)+"%";
+}
+
+/* ================= 自动播放（HTML 预览用） ================= */
+window.renderAt = renderAt;
+window.TOTAL = TOTAL;
+window.STROKE_COUNT = S.length;
+const params = new URLSearchParams(location.search);
+const STATIC = params.get("static")==="1";
+
+if(!STATIC){
+  let playing = true, base = performance.now(), offset = 0;
+  function loop(now){
+    if(playing){
+      const t = (now-base)/1000 + offset;
+      if(t>=TOTAL){ renderAt(TOTAL); playing=false; return; }
+      renderAt(t);
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+  document.body.style.cursor="pointer";
+  document.body.addEventListener("click",e=>{
+    const r=document.getElementById("stage").getBoundingClientRect();
+    const frac=(e.clientX-r.left)/r.width;
+    // 点击右侧区域跳转进度，点击画纸暂停/继续
+    if(e.clientX>600){ offset = frac*TOTAL; base=performance.now(); playing=true; }
+    else { playing=!playing; base=performance.now(); }
+  });
+}
+renderAt(0);
+</script>
+
+<a href="index.html" style="position:fixed;left:12px;top:12px;z-index:99999;
+display:inline-block;padding:6px 12px;border-radius:99px;text-decoration:none;
+font:13px/1.5 -apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;
+color:#2f6f5b;background:rgba(255,255,255,.88);border:1px solid rgba(47,111,91,.28);
+backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)">← 合集</a>
+</body>
+</html>
